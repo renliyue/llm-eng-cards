@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 工程知识卡片 · 从 Attention 到上线</title>
+<meta name="description" content="给已经会调模型 API 的工程师的大模型工程知识卡片。每张卡回答一个判断——什么时候用，什么时候不要用。">
+<style>
+:root {
+  --bg:#f4f1ea;
+  --bg-2:#fffdf8;
+  --ink:#1c1917;
+  --ink-2:#44403c;
+  --ink-3:#78716c;
+  --line:rgba(28,25,23,.10);
+  --line-2:rgba(28,25,23,.18);
+  --fund:#4338ca;
+  --fund-soft:rgba(67,56,202,.10);
+  --app:#0f766e;
+  --app-soft:rgba(15,118,110,.10);
+  --prod:#c2410c;
+  --prod-soft:rgba(194,65,12,.10);
+  --py:#1d4ed8;
+  --agent:#6d28d9;
+  --agent-soft:rgba(109,40,217,.10);
+  --shadow:0 10px 30px -18px rgba(28,25,23,.35);
+  --sans:"Segoe UI","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --serif:Georgia,"Songti SC","Noto Serif SC","SimSun",serif;
+  --mono:ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;
+}
+html.dark {
+  --bg:#12110f;
+  --bg-2:#1c1a17;
+  --ink:#f5f0e8;
+  --ink-2:#d6d0c6;
+  --ink-3:#a8a097;
+  --line:rgba(245,240,232,.10);
+  --line-2:rgba(245,240,232,.18);
+  --fund:#a5b4fc;
+  --fund-soft:rgba(165,180,252,.12);
+  --app:#5eead4;
+  --app-soft:rgba(94,234,212,.12);
+  --prod:#fdba74;
+  --prod-soft:rgba(253,186,116,.12);
+  --py:#93c5fd;
+  --agent:#c4b5fd;
+  --agent-soft:rgba(196,181,253,.14);
+  --shadow:0 16px 40px -20px rgba(0,0,0,.55);
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body {
+  font-family:var(--sans);
+  background:
+    radial-gradient(900px 420px at 12% -10%, var(--fund-soft), transparent 55%),
+    radial-gradient(800px 380px at 92% 0%, var(--app-soft), transparent 50%),
+    var(--bg);
+  color:var(--ink);
+  line-height:1.65;
+  min-height:100vh;
+}
+a { color:inherit; text-decoration:none; }
+button, input { font:inherit; color:inherit; }
+
+.top {
+  position:sticky; top:0; z-index:40;
+  display:flex; align-items:center; gap:18px;
+  padding:12px 28px;
+  background:color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.01em; }
+.brand b { width:10px; height:10px; border-radius:50%;
+  background:linear-gradient(135deg,var(--fund),var(--app),var(--prod)); }
+.brand span { color:var(--ink-3); font-weight:500; font-size:13px; }
+.top nav { display:flex; gap:4px; margin-left:12px; }
+.top nav a, .icon-btn {
+  padding:6px 10px; border-radius:8px; color:var(--ink-3); font-size:13px;
+}
+.top nav a:hover, .icon-btn:hover { background:var(--bg-2); color:var(--ink); }
+.top-actions { margin-left:auto; display:flex; gap:8px; align-items:center; }
+.icon-btn { border:1px solid var(--line); background:var(--bg-2); cursor:pointer; }
+.search-chip { font-family:var(--mono); font-size:12px; color:var(--ink-3); }
+
+.wrap { max-width:1120px; margin:0 auto; padding:0 28px 80px; }
+.page-nav {
+  position:fixed; left:18px; top:104px; width:170px; z-index:30;
+  display:flex; flex-direction:column; gap:2px;
+  font-size:13px; color:var(--ink-3);
+  padding:12px 10px 12px 8px;
+  border:1px solid var(--line-2); border-radius:14px;
+  background:color-mix(in srgb, var(--bg-2) 94%, transparent);
+  backdrop-filter:blur(12px);
+  box-shadow:var(--shadow);
+}
+.page-nav::before {
+  content:"本页导航"; margin:0 0 8px 10px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--ink-3); opacity:.8;
+}
+.page-nav a {
+  padding:6px 8px 6px 10px; border-left:2px solid var(--line);
+  border-radius:0 8px 8px 0; transition:background .15s, color .15s, border-color .15s;
+}
+.page-nav a:hover { color:var(--ink); background:var(--bg); border-color:var(--line-2); }
+.page-nav a.active {
+  color:var(--fund); font-weight:600;
+  background:var(--fund-soft); border-color:var(--fund);
+}
+
+.hero { padding:72px 0 12px; max-width:760px; }
+.eyebrow {
+  font-family:var(--mono); font-size:11px; letter-spacing:.16em;
+  text-transform:uppercase; color:var(--fund); margin-bottom:14px;
+}
+.hero h1 {
+  font-family:var(--serif);
+  font-size:clamp(34px, 6vw, 54px);
+  line-height:1.12; letter-spacing:-.03em; margin-bottom:12px;
+}
+.hero h1 em { font-style:normal; color:var(--fund); }
+.punch { font-size:20px; font-weight:600; margin-bottom:12px; }
+.lede { font-size:17px; color:var(--ink-2); max-width:640px; }
+.stats {
+  display:grid; grid-template-columns:repeat(4,1fr); gap:12px;
+  margin:28px 0 0; max-width:720px;
+}
+.stat { background:var(--bg-2); border:1px solid var(--line); border-radius:14px; padding:14px 16px; box-shadow:var(--shadow); }
+.stat b { display:block; font-size:22px; letter-spacing:-.03em; }
+.stat span { font-size:12px; color:var(--ink-3); }
+
+.section { margin-top:64px; }
+.section, .group { scroll-margin-top:84px; }
+.section h2 { font-size:22px; letter-spacing:-.02em; margin-bottom:6px; }
+.section .hint { color:var(--ink-3); font-size:14px; margin-bottom:18px; }
+.dod { margin:14px 0 18px; padding:14px 18px; border-left:3px solid var(--fund); background:var(--fund-soft); border-radius:0 8px 8px 0; font-size:14px; color:var(--ink-2); }
+.dod b { color:var(--ink); font-size:14px; }
+.dod ul { margin:8px 0 0; padding-left:20px; }
+.dod li { margin:5px 0; line-height:1.7; }
+
+.trackbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px; }
+.chip {
+  display:inline-flex; align-items:center; gap:7px;
+  padding:7px 13px; border-radius:999px; font-size:13px; font-weight:600;
+  border:1px solid var(--line); background:var(--bg-2); color:var(--c);
+  box-shadow:var(--shadow); transition:border-color .15s ease, background .15s ease;
+}
+.chip:hover { border-color:var(--c); background:var(--soft); }
+.chip i { font-style:normal; font-size:14px; line-height:1; }
+.chip b { font-family:var(--mono); font-size:11px; font-weight:400; color:var(--ink-3); }
+.chip.llm { --c:var(--fund); --soft:var(--fund-soft); }
+.chip.rag { --c:var(--app); --soft:var(--app-soft); }
+.chip.agent { --c:var(--agent); --soft:var(--agent-soft); }
+.chip.prod { --c:var(--prod); --soft:var(--prod-soft); }
+
+.group-head { margin-bottom:12px; }
+.group-head h3 {
+  font-size:20px; letter-spacing:-.01em; text-transform:none;
+  padding:0; color:var(--ink); margin-bottom:5px;
+}
+.group-head p { font-size:14px; color:var(--ink-2); margin:0 0 4px; }
+.group-head span { font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+
+.layers { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+.layer {
+  display:flex; flex-direction:column; gap:5px;
+  background:var(--bg-2); border:1px solid var(--line); border-left:3px solid var(--c);
+  border-radius:12px; padding:13px 14px; box-shadow:var(--shadow);
+  transition:transform .15s ease, border-color .15s;
+}
+.layer:hover { transform:translateY(-2px); border-color:var(--line-2); }
+.layer .kicker { font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); }
+.layer h3 { font-size:16px; letter-spacing:-.01em; color:var(--c); }
+.layer p { color:var(--ink-2); font-size:12.5px; line-height:1.55; }
+.layer .count { margin-top:auto; padding-top:6px; font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+.layer.fund { --c:var(--fund); }
+.layer.app { --c:var(--app); }
+.layer.prod { --c:var(--prod); }
+.layer.py { --c:var(--py); }
+.layer.deep { --c:var(--agent); }
+
+.catalog { display:grid; gap:28px; }
+.group { padding:0; }
+.group h3 {
+  font-size:13px; letter-spacing:.08em; text-transform:uppercase;
+  padding:0 2px 12px; color:var(--ink-3);
+}
+.kgrid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));
+  gap:12px;
+}
+.row {
+  display:flex; flex-direction:column; gap:6px; align-items:flex-start;
+  background:var(--bg-2); border:1px solid var(--line); border-radius:16px;
+  padding:16px 16px 18px; min-height:128px; box-shadow:var(--shadow);
+  color:inherit;
+}
+.row:hover { transform:translateY(-2px); border-color:var(--line-2); }
+.row .no { font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+.row .title { font-weight:600; font-size:15px; line-height:1.35; }
+.row .out {
+  font-size:13px; color:var(--ink-3); line-height:1.45;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+.row.hidden { display:none; }
+/* 从卡片返回首页时，闪一下你点进来的那个条目 */
+.row.flash { border-color:var(--fund); background:var(--fund-soft); animation:rowFlash 1.8s ease-out; }
+@keyframes rowFlash { 0% { box-shadow:0 0 0 5px var(--fund-soft); } 100% { box-shadow:0 0 0 0 transparent; } }
+
+.updates { display:flex; flex-direction:column; gap:12px; }
+.update { display:grid; grid-template-columns:92px 1fr; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); }
+.update time { font-family:var(--mono); font-size:12px; color:var(--ink-3); }
+
+.foot {
+  margin-top:72px; padding-top:22px; border-top:1px solid var(--line);
+  display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  color:var(--ink-3); font-size:13px;
+}
+
+.search {
+  display:flex; align-items:center; gap:10px;
+  background:var(--bg-2); border:1px solid var(--line-2);
+  border-radius:14px; padding:12px 14px; max-width:720px; margin-bottom:16px;
+}
+.search input { flex:1; border:0; outline:0; background:transparent; font-size:15px; }
+.search kbd { font-family:var(--mono); font-size:11px; color:var(--ink-3); border:1px solid var(--line); border-radius:6px; padding:2px 6px; }
+
+#palette {
+  position:fixed; inset:0; background:rgba(12,10,8,.45);
+  display:none; align-items:flex-start; justify-content:center; padding-top:14vh; z-index:60;
+}
+#palette.open { display:flex; }
+.pal {
+  width:min(640px,92vw); background:var(--bg-2); border:1px solid var(--line-2);
+  border-radius:16px; overflow:hidden; box-shadow:var(--shadow);
+}
+.pal input { width:100%; border:0; outline:0; background:transparent; padding:16px 18px; font-size:16px; border-bottom:1px solid var(--line); }
+.pal .hits { max-height:360px; overflow:auto; }
+.hit { display:block; padding:10px 18px; }
+.hit:hover, .hit.active { background:color-mix(in srgb, var(--fund) 10%, transparent); }
+.hit b { display:block; }
+.hit span { font-size:12px; color:var(--ink-3); }
+
+.empty { display:none; padding:20px; color:var(--ink-3); text-align:center; }
+.empty.show { display:block; }
+
+.tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+.tab {
+  border:1px solid var(--line); background:var(--bg-2); border-radius:999px;
+  padding:8px 14px; cursor:pointer; color:var(--ink-3); font-size:13px;
+}
+.tab.on { color:var(--ink); border-color:var(--line-2); background:color-mix(in srgb, var(--fund) 10%, var(--bg-2)); }
+
+@media (min-width:981px) {
+  body { padding-left:212px; }
+  .top { margin-left:-212px; padding-left:240px; }
+}
+@media (max-width:980px) {
+  .page-nav { display:none; }
+  .stats { grid-template-columns:1fr; }
+  .layers { grid-template-columns:repeat(2,1fr); }
+  .hero { padding-top:40px; }
+  .top nav { display:none; }
+}
+@media (max-width:640px) {
+  .layers { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./">
+    <b></b> LLM Eng Cards
+    <span>大模型工程知识卡片</span>
+  </a>
+  <nav>
+    <a href="#core">先学 21</a>
+    <a href="#start">主干 42</a>
+    <a href="#paths">从头学</a>
+    <a href="#full">全部卡片</a>
+    <a href="#qa">问答</a>
+    <a href="#career">职业</a>
+  </nav>
+  <div class="top-actions">
+    <button class="icon-btn" id="openSearch" type="button">搜索 <span class="search-chip">⌘K</span></button>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="切换主题">◐</button>
+    <a class="icon-btn" href="https://github.com/renliyue/llm-eng-cards">GitHub</a>
+  </div>
+</header>
+
+<aside class="page-nav" aria-label="本页导航">
+  <a href="#hero">概览</a>
+  <a href="#core">先学 21</a>
+  <a href="#start">主干 42</a>
+  <a href="#paths">从头学</a>
+  <a href="#full">全部卡片</a>
+  <a href="#qa">工程问题</a>
+  <a href="#career">职业与认知</a>
+  <a href="#updates">最新更新</a>
+</aside>
+
+<main class="wrap">
+  <section class="hero" id="hero">
+    <p class="eyebrow">From Attention to Production</p>
+    <h1>大模型工程知识卡片。<br>从 Attention 读到<em>上线</em>。</h1>
+    <p class="lede">给已经会用模型、但想真正理解 LLM Engineering 的工程师。<br>不追热点，先建立机制认知，再学习工程方法。<br>每张卡不只讲“是什么”，更回答：什么时候用，什么时候不要用。<br>21 张建立骨架 → 42 张掌握主干 → 404 张按需深入</p>
+    <div class="stats">
+      <div class="stat"><b id="statCore">21</b><span>先建骨架</span></div>
+      <div class="stat"><b id="statMain">42</b><span>再学主干</span></div>
+      <div class="stat"><b data-count="total">404</b><span>知识卡片</span></div>
+      <div class="stat"><b>4</b><span>LLM / RAG / Agent / 上线</span></div>
+    </div>
+  </section>
+
+  <section class="section" id="core">
+    <h2>先学 21 张</h2>
+    <p class="hint">只想建立大模型工程的完整骨架，先读这 21 张：模型 → 推理 → 上下文与检索 → 智能体与评测 → 生产，2–4 小时。这里不出现具体框架、源码拆解和前沿实践；读完 <a href="#start">接着走主干 42</a>。</p>
+    <div class="dod">
+      <b>学完这 21 张，你应该能够：</b>
+      <ul>
+        <li>讲清模型怎么算出下一个 token：架构全景、注意力、FFN 与采样</li>
+        <li>解释推理为什么又慢又贵：从 KV Cache 讲起，Prefill / Decode 两阶段与并发下的吞吐 / 延迟权衡</li>
+        <li>设计一套 RAG 上下文供给：检索、混合检索、重排与上下文组织</li>
+        <li>搭出并评估一个最小 Agent 闭环：模型、工具、上下文预算、记忆与停止条件，并用评测门禁判断有没有真的变好</li>
+        <li>理解上线后的关键旋钮：架构、性能、成本、可靠性与安全</li>
+      </ul>
+    </div>
+    <div class="catalog" id="coreRoot"></div>
+  </section>
+
+  <section class="section" id="start">
+    <h2>已经有基础，想补某一段？</h2>
+    <p class="hint">主干 42 张按目标分成四条链路。点胶囊跳到对应分组，读完一张再回来，还在原来那一组。</p>
+    <div class="trackbar" id="trackBar"></div>
+    <div class="catalog" id="catalogRoot"></div>
+  </section>
+
+  <section class="section" id="paths">
+    <h2>想完整从头学？</h2>
+    <p class="hint">按原理 → 应用 → 生产走完三层，先把一层读顺再进下一层。Python 是语言基本功，深度专题是主干之外的延伸。点开就是该板块的全部卡片。</p>
+    <div class="layers">
+      <a class="layer fund" href="#full" data-layer="fundamentals">
+        <div class="kicker">01 · Fundamentals</div>
+        <h3>基础原理</h3>
+        <p>它凭什么成立。后面两层会反复引用这里。</p>
+        <div class="count"><span data-count="fundamentals">67</span> 张 · 先读这一层</div>
+      </a>
+      <a class="layer app" href="#full" data-layer="applications">
+        <div class="kicker">02 · Applications</div>
+        <h3>应用能力</h3>
+        <p>怎么做成能力。Prompt / RAG / Agent / 记忆与评测。</p>
+        <div class="count"><span data-count="applications">149</span> 张 · 原理之后</div>
+      </a>
+      <a class="layer prod" href="#full" data-layer="production">
+        <div class="kicker">03 · Production</div>
+        <h3>生产工程</h3>
+        <p>上线后先动哪个旋钮，什么时候关掉。</p>
+        <div class="count"><span data-count="production">103</span> 张 · 最后这一层</div>
+      </a>
+      <a class="layer py" href="#full" data-layer="python">
+        <div class="kicker">04 · Python</div>
+        <h3>Python 编程</h3>
+        <p>补语言基本功。六组递进到 AI 领域实战。</p>
+        <div class="count"><span data-count="python">58</span> 张 · 编程基本功</div>
+      </a>
+      <a class="layer deep" href="#full" data-layer="deep">
+        <div class="kicker">05 · Deep Dives</div>
+        <h3>深度专题</h3>
+        <p>主干之外的延伸：专题指南、框架案例、源码拆解。</p>
+        <div class="count"><span data-count="deep">27</span> 张 · 延伸阅读</div>
+      </a>
+    </div>
+  </section>
+
+  <section class="section" id="full">
+    <h2>全部 <span data-count="total">404</span> 张卡片</h2>
+    <p class="hint">查资料用这里。第一次读建议先走上面那 21 张骨架卡，再走主干 42。职业与认知单列一个标签，不计入上面的张数；工程问答在下面一节。</p>
+    <label class="search">
+      <span>⌕</span>
+      <input id="q" type="search" placeholder="搜索 Attention、RAG、KV Cache…" autocomplete="off">
+      <kbd>⌘K</kbd>
+    </label>
+    <div class="tabs" id="fullTabs">
+      <button class="tab on" type="button" data-layer="fundamentals">基础原理 <span data-count="fundamentals">67</span></button>
+      <button class="tab" type="button" data-layer="applications">应用能力 <span data-count="applications">149</span></button>
+      <button class="tab" type="button" data-layer="production">生产工程 <span data-count="production">103</span></button>
+      <button class="tab" type="button" data-layer="python">Python 编程 <span data-count="python">58</span></button>
+      <button class="tab" type="button" data-layer="deep">深度专题 <span data-count="deep">27</span></button>
+    </div>
+    <div class="catalog full" id="fullRoot"></div>
+  </section>
+
+  <section class="section" id="qa">
+    <h2>工程问题 <span id="qaTotal">72</span> 篇</h2>
+    <p class="hint">卡片讲一个知识点，问答讲一整组实战问题。挑一组当清单过一遍，卡住了再回去翻对应的卡片。</p>
+    <div class="tabs" id="qaTabs"></div>
+    <div class="catalog" id="qaRoot"></div>
+  </section>
+
+  <section class="section" id="career">
+    <h2>职业与认知 <span data-count="career">11</span> 张</h2>
+    <p class="hint">怎么学、怎么审代码、怎么跳槽、怎么看经验的价值。技术卡之外的职业认知，单独放这里。</p>
+    <div class="catalog" id="careerRoot"></div>
+  </section>
+
+  <section class="section" id="updates">
+    <h2>最新更新</h2>
+    <div class="updates">
+      <article class="update">
+        <time datetime="2026-09-16">2026-09-16</time>
+        <div>
+          <strong>首页布局调整。</strong>
+          职业与认知独立成板块（问答之后）；Python 编程 tab 移到深度专题前；「从头学」新增第四张 Python 索引卡。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-16">2026-09-16</time>
+        <div>
+          <strong>职业与认知板块上线。</strong>
+          11 张卡（H01-H11）：AI 编程范式与学习本质、老程序员优势、能力重建、代码审查新挑战、
+          数据悖论、求职误区、岗位能力图谱与职业路径。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-16">2026-09-16</time>
+        <div>
+          <strong>深度专题板块上线。</strong>
+          4 篇专题指南（Cache / Prompt / 性能评测 / Token 优化）+ 7 个 Agent 框架源码拆解
+          （Trae Agent / OpenClaw / LangGraph / Software Agent SDK / SWE-agent / Hermes / DeepSeek Harness），
+          每个拆解附入门指南与架构文档。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-16">2026-09-16</time>
+        <div>
+          <strong>工程问题独立成板块。</strong>
+          72 篇问答按模块 / 全链路 / Agent / RAG / LLM / 工程分六组，
+          接在全部卡片之后，与卡片目录分开计数。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-14">2026-09-14</time>
+        <div>
+          <strong>补齐 Agent 框架案例与工程范式 25 卡。</strong>
+          生产工程新增 Claude Code、Hermes、DeerFlow、OpenClaw 的源码级拆解；
+          应用能力新增 Harness、Loop、Graph 三条工程范式主线。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-14">2026-09-14</time>
+        <div>
+          <strong>新增容器化与 CI/CD 六卡。</strong>
+          容器化与镜像工程、Docker 还是 K8s、K8s 上运行 LLM 推理服务，
+          再加 CI/CD 流水线原理与设计、工具链与 GitOps、AI 项目 CI/CD 的特殊代价。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-11">2026-09-11</time>
+        <div>
+          <strong>补齐 7 张工程缺口卡。</strong>
+          Agent 身份委托、在线评测门禁、LLM 推理网关、规约驱动开发、MLA 服务、多 LoRA 服务、SSM 混合注意力。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-11">2026-09-11</time>
+        <div>
+          <strong>新增 GPU / CUDA 底层四卡。</strong>
+          GPU 执行模型与存储层次、GEMM Tiling、算子融合、TensorRT 编译栈，
+          给生产工程层补上从访存到编译的底层性能视角。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-10">2026-09-10</time>
+        <div>
+          <strong>学习入口重做。</strong>
+          首页按「理解 LLM / RAG / Agent / 上生产」给入口。
+        </div>
+      </article>
+      <article class="update">
+        <time datetime="2026-09-10">2026-09-10</time>
+        <div>
+          <strong>三个板块全部公开。</strong>
+          291 张卡在完整目录；建议先走主干 36。
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div>LLM Eng Cards · 纯 HTML · GitHub Pages</div>
+    <div>
+      <a href="#start">学习路径</a> ·
+      <a href="./CONTRIBUTING.md">贡献</a> ·
+      <a href="./LICENSE">License</a>
+    </div>
+  </footer>
+</main>
+
+<div id="palette" aria-hidden="true">
+  <div class="pal">
+    <input id="pq" type="search" placeholder="搜索全部卡片…" autocomplete="off">
+    <div class="hits" id="hits"></div>
+  </div>
+</div>
+
+<script src="./catalog.js"></script>
+<script src="./qa-catalog.js"></script>
+<script src="./read-marks.js"></script>
+<script>
+const CARDS = [
+  {n:"01", layer:"fundamentals", title:"Transformer 架构全景", out:"先有一张地图：QKV、多头、FFN 与三种架构各在哪一段", href:"./cards/transformer/architecture_overview.html"},
+  {n:"02", layer:"fundamentals", title:"Attention 手撕", out:"自己写出缩放点积注意力", href:"./cards/transformer/attention_from_scratch.html"},
+  {n:"03", layer:"fundamentals", title:"Multi-Head Attention", out:"说明为什么一个头不够、多头怎么拼", href:"./cards/transformer/mha_from_scratch.html"},
+  {n:"04", layer:"fundamentals", title:"位置编码", out:"解释模型如何知道 token 顺序", href:"./cards/transformer/positional_encoding.html"},
+  {n:"05", layer:"fundamentals", title:"Decoder-only", out:"对照三种架构说出生产默认选型", href:"./cards/transformer/decoder_only_transformer.html"},
+  {n:"06", layer:"fundamentals", title:"Token 机制", out:"算清中英文 token、窗口和费用", href:"./cards/llm/token_mechanism_complete.html"},
+  {n:"07", layer:"fundamentals", title:"解码与采样", out:"Temperature / Top-p / 贪心怎么选", href:"./cards/llm/decoding_strategies_deep.html"},
+  {n:"08", layer:"fundamentals", title:"KV Cache", out:"解释 prefill / decode 和显存为什么涨", href:"./cards/deploy/kv_cache_inference.html"},
+  {n:"09", layer:"fundamentals", title:"MoE", out:"说清专家路由和它带来的工程代价", href:"./cards/transformer/moe_architecture.html"},
+  {n:"10", layer:"fundamentals", title:"LoRA / QLoRA", out:"判断要不要微调、用哪种 PEFT", href:"./cards/llm/lora_finetuning.html"},
+  {n:"11", layer:"fundamentals", title:"RL for LLM", out:"分清 PPO / GRPO / 奖励模型各自管哪一段", href:"./cards/reinforcement/rl_for_llm.html"},
+  {n:"12", layer:"fundamentals", title:"FFN 手撕", out:"说清 FFN 为什么先扩 4 倍、知识存在哪", href:"./cards/transformer/ffn_from_scratch.html"},
+  {n:"13", layer:"applications", title:"五层 Prompt", out:"把提示词拆成可维护的分层资产", href:"./cards/engineering/five_layer_prompt_architecture.html"},
+  {n:"14", layer:"applications", title:"Prompt vs Context", out:"分清「怎么说」和「给什么」", href:"./cards/engineering/prompt_vs_context_engineering.html"},
+  {n:"15", layer:"applications", title:"RAG 架构", out:"判断 Naive / Advanced / Modular 处在哪一层", href:"./cards/rag/rag_architecture.html"},
+  {n:"16", layer:"applications", title:"文档切片", out:"按文档类型选切法，而不是固定长度一刀切", href:"./cards/rag/chunking_semantic_solutions.html"},
+  {n:"17", layer:"applications", title:"混合检索", out:"决定关键词、向量、重排怎么接", href:"./cards/rag/hybrid_retrieval_guide.html"},
+  {n:"18", layer:"applications", title:"重排", out:"说清重排增益和它吃掉的延迟", href:"./cards/rag/retrieval_reranking.html"},
+  {n:"19", layer:"applications", title:"RAG 评估", out:"先评检索再评回答", href:"./cards/rag/rag_evaluation_practice.html"},
+  {n:"20", layer:"applications", title:"Agent Loop", out:"画出最小闭环：模型、工具、停止条件", href:"./cards/agent/loop_engineering_vs_react.html"},
+  {n:"21", layer:"applications", title:"Function Calling / MCP", out:"为工具选协议，并写出失败时的降级", href:"./cards/agent/mcp_vs_function_calling.html"},
+  {n:"22", layer:"applications", title:"上下文窗口", out:"为长任务做预算，而不是整段塞历史", href:"./cards/agent/single_agent_context_window.html"},
+  {n:"23", layer:"applications", title:"记忆", out:"分清短记忆、长记忆、检索，避免污染", href:"./cards/memory/ai_memory_system.html"},
+  {n:"24", layer:"applications", title:"Agent 评测", out:"任务完成率、工具正确率、成本一起看", href:"./cards/agent/agent_evaluation_metrics.html"},
+  {n:"25", layer:"applications", title:"多模态视觉文档 RAG", out:"判断 OCR 何时必须换成页面图像检索", href:"./cards/rag/multimodal_visual_document_rag.html"},
+  {n:"26", layer:"applications", title:"GUI Agent", out:"当动作从调 API 变成点屏幕，工程范式怎么变", href:"./cards/agent/gui_agent_computer_use.html"},
+  {n:"27", layer:"production", title:"部署选型", out:"云 API / 托管 / 自建 / 混合四维过滤", href:"./cards/deploy/deployment_decision_framework.html"},
+  {n:"28", layer:"production", title:"显存与硬件", out:"上机器前估出装得下还是会 OOM", href:"./cards/deploy/vram_estimation_hardware.html"},
+  {n:"29", layer:"production", title:"推理框架", out:"按负载在 vLLM / SGLang / TensorRT-LLM 里选型", href:"./cards/deploy/inference_framework_selection.html"},
+  {n:"30", layer:"production", title:"连续批处理", out:"解释高并发下吞吐和延迟为什么互相咬", href:"./cards/deploy/continuous_batching_scheduling.html"},
+  {n:"31", layer:"production", title:"投机解码生产落地", out:"按接受率和上下文长度决定开、缩短还是关", href:"./cards/deploy/speculative_decoding_production.html"},
+  {n:"32", layer:"production", title:"流式传输", out:"为 SSE / WebSocket / 断线选一层方案", href:"./cards/engineering/streaming_five_layers.html"},
+  {n:"33", layer:"production", title:"成本与计费", out:"把输入、输出、思考 token 分成三本账", href:"./cards/engineering/llm_token_pricing.html"},
+  {n:"34", layer:"production", title:"可观测性", out:"为一次请求补上 trace、token、质量指标", href:"./cards/architecture/observability_llm.html"},
+  {n:"35", layer:"production", title:"Prompt 注入", out:"把不可信输入当成默认情况来防", href:"./cards/security/prompt_injection_battle.html"},
+  {n:"36", layer:"production", title:"Agent 沙箱", out:"给工具调用划权限平面", href:"./cards/security/sandbox_architecture.html"},
+  {n:"37", layer:"production", title:"Prefill / Decode 分离", out:"分清推理两个阶段的资源画像，再决定要不要拆开部署", href:"./cards/deploy/prefill_decode_disaggregation.html"},
+  {n:"38", layer:"production", title:"模型量化", out:"按精度损失和显存收益决定量化档位", href:"./cards/deploy/quantization_guide.html"},
+  {n:"39", layer:"production", title:"评估与测试", out:"先评检索再评回答，上线前设质量门禁", href:"./cards/engineering/evaluation_testing.html"},
+  {n:"40", layer:"production", title:"API 调用稳定性", out:"为超时、重试、限流、降级各留一手", href:"./cards/engineering/api_stability.html"},
+  {n:"41", layer:"production", title:"推理服务架构全景", out:"把 Client→Gateway→Scheduler→Worker→GPU 五段串成一张图", href:"./cards/architecture/inference_serving_architecture_panorama.html"},
+  {n:"42", layer:"production", title:"延迟·吞吐·成本指标体系", out:"用 Goodput 和 $/1M token 把体验与账本挂钩", href:"./cards/deploy/latency_throughput_cost_metrics.html"}
+];
+const GOALS = [
+  {id:"llm", ico:"🧠", short:"理解 LLM", title:"把 LLM 原理补透", desc:"已经会调 API，但 Attention、KV Cache、LoRA 还是一层窗户纸。", range:"主干 01–12", nums:["01","02","03","04","05","06","07","08","09","10","11","12"]},
+  {id:"rag", ico:"🔍", short:"做 RAG", title:"把 RAG 做扎实", desc:"检索经常答不准，或分不清该切、该混检索还是该重排。", range:"主干 13–19、25", nums:["13","14","15","16","17","18","19","25"]},
+  {id:"agent", ico:"🤖", short:"跑稳 Agent", title:"把 Agent 跑稳", desc:"Loop、工具、记忆和评测还没串成闭环。", range:"主干 14、20–24、26、36", nums:["14","20","21","22","23","24","26","36"]},
+  {id:"prod", ico:"🚀", short:"撑上线", title:"把系统撑上线", desc:"要选型、估显存、控成本、做评测和安全，不想再靠感觉拧旋钮。", range:"主干 27–42", nums:["27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42"]}
+];
+const CORE_GROUPS = [
+  {id:"model", title:"模型是怎么算出下一个 token 的", desc:"先看一张架构全景当地图，再手撕最小注意力建机制直觉，补上 FFN 这一段，然后落到 token 与采样。这一组只讲机制，不谈选型也不谈框架；形状变换看不熟，先去全部卡片里的 T01 张量与维度。", nums:["01","02","12","06","07"]},
+  {id:"infer", title:"推理为什么又慢又贵", desc:"从 KV Cache 讲清显存为什么涨，再分清 prefill 与 decode 两个阶段的资源画像，最后把输入、输出、思考 token 分成三本账，算清「贵」在哪。并发下吞吐与延迟怎么互相咬（主干 30 连续批处理），留到进阶再看。", nums:["08","37","33"]},
+  {id:"context", title:"上下文怎么给才有效", desc:"从「怎么说」到「给什么」：RAG 分成哪几层、检索怎么接、重排买到了什么又吃掉了什么。这一组解决怎么给，给得好不好由第 4 组的评测说话。", nums:["14","15","17","18"]},
+  {id:"agent", title:"智能体怎么闭环，怎么知道它变好了", desc:"模型、工具、上下文预算、记忆连成一条最小闭环；收尾那张评测是横切门禁，先评检索再评回答，RAG 和上线都靠它。", nums:["20","21","22","23","39"]},
+  {id:"prod", title:"上线前后各留一手", desc:"架构全景、指标与成本账、调用稳定性、输入安全。先知道有哪些旋钮，再决定拧哪个。", nums:["41","42","40","35"]}
+];
+const byN = Object.fromEntries(CARDS.map(c => [c.n, c]));
+// 工程问题单独放在 qa-catalog.js，不进 CATALOG，上面的卡片计数不受影响
+const QA = window.QA_CATALOG || [];
+
+function groupHTML(g, prefix) {
+  // g = 分组 id：卡片内的 prev/next 只在这一组里翻，不跨模块；
+  // f = 这条条目自己的 token：卡片里的「⌂ 首页」靠它滚回你点进来的位置（见 card-nav.js）
+  const p = prefix === "core" ? "?p=core20" : "?p=main42";
+  return `
+  <section class="group" id="${prefix}-${g.id}">
+    <div class="group-head">
+      <h3>${g.title}</h3>
+      <p>${g.desc}</p>
+      <span>${g.range || `${g.nums.length} 张 · 主干 ${g.nums.join(" / ")}`}</span>
+    </div>
+    <div class="kgrid">${g.nums.map(n => {
+      const c = byN[n];
+      const tok = `${prefix}-${g.id}-${c.n}`;
+      return `<a class="row" id="${tok}" href="${c.href}${p}&g=${g.id}&f=${tok}" data-q="${(c.n+c.title+c.out).toLowerCase()}">
+        <div class="no">${c.n}</div>
+        <div class="title">${c.title}</div>
+        <div class="out">${c.out}</div>
+      </a>`;
+    }).join("")}</div>
+  </section>`;
+}
+
+document.getElementById("catalogRoot").innerHTML = GOALS.map(g => groupHTML(g, "track")).join("");
+document.getElementById("trackBar").innerHTML = GOALS.map(g =>
+  `<a class="chip ${g.id}" href="#track-${g.id}"><i>${g.ico}</i><span>${g.short}</span><b>${g.range.replace("主干 ", "")}</b></a>`).join("");
+document.getElementById("coreRoot").innerHTML = CORE_GROUPS.map(g => groupHTML(g, "core")).join("");
+document.getElementById("statCore").textContent = CORE_GROUPS.reduce((s, g) => s + g.nums.length, 0);
+document.getElementById("statMain").textContent = CARDS.length;
+
+function flattenCatalog() {
+  const all = [];
+  Object.entries(window.CATALOG || {}).forEach(([layer, groups]) => {
+    groups.forEach(g => g.cards.forEach(c => all.push({...c, layer, group: g.label})));
+  });
+  return all;
+}
+// tok = 条目 token：既是这条条目的 id，也随出链带给卡片，卡片点「⌂ 首页」就滚回这里
+function cardRow(code, title, out, href, tok) {
+  const q = (code + title + out).toLowerCase();
+  const id = tok ? ` id="${tok}"` : "";
+  const qs = tok ? `?f=${tok}` : "";
+  return `<a class="row"${id} href="${href}${qs}" data-q="${q}"><div class="no">${code}</div><div class="title">${title}</div><div class="out">${out}</div></a>`;
+}
+function renderFull(layer) {
+  const groups = (window.CATALOG || {})[layer] || [];
+  document.getElementById("fullRoot").innerHTML = groups.map(g =>
+    `<section class="group"><h3>${g.label}</h3><div class="kgrid">${g.cards.map(c => cardRow(c.code, c.title, c.tagline, c.href, `full-${layer}-${c.code}`)).join("")}</div></section>`
+  ).join("");
+}
+function showFull(layer) {
+  document.querySelectorAll("#fullTabs .tab").forEach(t => t.classList.toggle("on", t.dataset.layer === layer));
+  renderFull(layer);
+  if (window.LEC_READ) LEC_READ.decorate(document.getElementById("fullRoot"));
+}
+document.getElementById("fullTabs").addEventListener("click", e => {
+  const t = e.target.closest(".tab");
+  if (t) showFull(t.dataset.layer);
+});
+document.querySelectorAll(".layer[data-layer]").forEach(a => {
+  a.addEventListener("click", () => showFull(a.dataset.layer));
+});
+showFull("fundamentals");
+
+// 卡片数量一律从 catalog.js 现算，避免新增卡片后页面上的数字没跟着动
+(function syncCounts() {
+  if (!window.CATALOG) return;   // catalog.js 加载失败时保留 HTML 静态默认值，别把总数写成 0
+  const counts = { total: 0 };
+  Object.entries(window.CATALOG || {}).forEach(([layer, groups]) => {
+    counts[layer] = groups.reduce((sum, g) => sum + g.cards.length, 0);
+    if (layer !== "career") counts.total += counts[layer];   // career 独立板块，不计入「全部卡片」
+  });
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const n = counts[el.dataset.count];
+    if (n != null) el.textContent = n;
+  });
+})();
+
+// 工程问题板块：六个分组各占一个 tab，默认展开第一组
+const qaTabs = document.getElementById("qaTabs");
+function renderQA(i) {
+  const g = QA[i];
+  if (!g) return;
+  qaTabs.querySelectorAll(".tab").forEach((t, k) => t.classList.toggle("on", k === i));
+  document.getElementById("qaRoot").innerHTML =
+    `<section class="group"><h3>${g.label}</h3><div class="kgrid">${g.cards.map(c => cardRow(c.code, c.title, c.tagline, c.href, `qa-${i}-${c.code}`)).join("")}</div></section>`;
+  if (window.LEC_READ) LEC_READ.decorate(document.getElementById("qaRoot"));
+}
+qaTabs.innerHTML = QA.map((g, i) =>
+  `<button class="tab${i === 0 ? " on" : ""}" type="button" data-qa="${i}">${g.label} <span>${g.cards.length}</span></button>`).join("");
+qaTabs.addEventListener("click", e => {
+  const t = e.target.closest(".tab");
+  if (t) renderQA(+t.dataset.qa);
+});
+document.getElementById("qaTotal").textContent = QA.reduce((s, g) => s + g.cards.length, 0);
+renderQA(0);
+
+// 职业与认知：独立板块，数据仍取自 CATALOG.career
+document.getElementById("careerRoot").innerHTML = ((window.CATALOG || {}).career || []).map(g =>
+  `<section class="group"><h3>${g.label}</h3><div class="kgrid">${g.cards.map(c => cardRow(c.code, c.title, c.tagline, c.href, `career-${c.code}`)).join("")}</div></section>`
+).join("");
+
+// 三层阅读进度（见 read-marks.js，纯 localStorage、仅保存在当前设备）。
+// 面板由脚本注入在 .stats 之后；口径：全部卡片不含 career，与「知识卡片」计数一致。
+if (window.LEC_READ) {
+  const coreNums = new Set(CORE_GROUPS.flatMap(g => g.nums));
+  LEC_READ.renderHome({
+    statsEl: document.querySelector(".hero .stats"),
+    coreHrefs: CARDS.filter(c => coreNums.has(c.n)).map(c => c.href),
+    mainHrefs: CARDS.map(c => c.href),
+    allHrefs: flattenCatalog().filter(c => c.layer !== "career").map(c => c.href),
+  });
+  LEC_READ.decorate();
+}
+
+function applyFilter(term) {
+  const q = term.trim().toLowerCase();
+  if (!q) {
+    const on = document.querySelector("#fullTabs .tab.on");
+    if (on) showFull(on.dataset.layer);
+    return;
+  }
+  const hits = flattenCatalog().filter(c => (c.code + c.title + c.tagline).toLowerCase().includes(q));
+  const byGroup = {};
+  hits.forEach(c => { (byGroup[c.group] = byGroup[c.group] || []).push(c); });
+  document.getElementById("fullRoot").innerHTML = Object.keys(byGroup).length
+    ? Object.entries(byGroup).map(([label, cards]) =>
+        `<section class="group"><h3>${label}</h3><div class="kgrid">${cards.map(c => cardRow(c.code, c.title, c.tagline, c.href, `full-${c.layer}-${c.code}`)).join("")}</div></section>`
+      ).join("")
+    : `<p class="empty show">完整目录里没有匹配「${term}」的卡片。</p>`;
+  if (window.LEC_READ) LEC_READ.decorate(document.getElementById("fullRoot"));
+}
+document.getElementById("q").addEventListener("input", e => applyFilter(e.target.value));
+
+const pal = document.getElementById("palette");
+const pq = document.getElementById("pq");
+const hits = document.getElementById("hits");
+function renderHits(term) {
+  const q = term.trim().toLowerCase();
+  const merged = [
+    ...CARDS.map(c => ({n:c.n, title:c.title, out:c.out, href:c.href})),
+    ...flattenCatalog().map(c => ({n:c.code, title:c.title, out:c.tagline, href:c.href})),
+    ...QA.flatMap(g => g.cards.map(c => ({n:c.code, title:c.title, out:c.tagline, href:c.href})))
+  ];
+  const seen = new Set();
+  const list = merged.filter(c => {
+    if (seen.has(c.href)) return false;
+    seen.add(c.href);
+    return !q || (c.n + c.title + c.out).toLowerCase().includes(q);
+  }).slice(0, 8);
+  hits.innerHTML = list.map((c,i) => `<a class="hit${i===0?" active":""}" href="${c.href}"><b>${c.n} · ${c.title}</b><span>${c.out}</span></a>`).join("");
+}
+function openPal() {
+  pal.classList.add("open"); pal.setAttribute("aria-hidden","false");
+  pq.value = document.getElementById("q").value; renderHits(pq.value); pq.focus();
+}
+function closePal() { pal.classList.remove("open"); pal.setAttribute("aria-hidden","true"); }
+document.getElementById("openSearch").onclick = openPal;
+pq.addEventListener("input", e => renderHits(e.target.value));
+pal.addEventListener("click", e => { if (e.target===pal) closePal(); });
+hits.addEventListener("click", () => closePal());
+window.addEventListener("keydown", e => {
+  const meta = e.metaKey || e.ctrlKey;
+  if (meta && e.key.toLowerCase()==="k") { e.preventDefault(); openPal(); }
+  if (e.key==="Escape") closePal();
+});
+
+const themeBtn = document.getElementById("themeBtn");
+const saved = localStorage.getItem("lec-theme");
+if (saved==="dark" || (!saved && matchMedia("(prefers-color-scheme: dark)").matches)) {
+  document.documentElement.classList.add("dark");
+}
+themeBtn.onclick = () => {
+  document.documentElement.classList.toggle("dark");
+  localStorage.setItem("lec-theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
+};
+
+// 从卡片返回首页：滚回你点进来的那条条目并闪一下。
+// token 由 card-nav.js 写进卡片「⌂ 首页」按钮的 hash；同一张卡在不同板块 token 不同，位置天然区分。
+(function restorePosition() {
+  let tok = location.hash.slice(1);
+  if (!tok) {                        // 工程问题的问答卡没注入 card-nav.js，靠 referrer + sessionStorage 兜底
+    try {
+      const rec = JSON.parse(sessionStorage.getItem("lec-from") || "null");
+      if (rec && document.referrer) {
+        const r = new URL(document.referrer);
+        if (r.pathname + r.search === rec.url) tok = rec.token;
+      }
+    } catch (e) { /* 隐私模式下 sessionStorage / URL 可能不可用 */ }
+  }
+  if (!tok) return;
+  const parts = tok.split("-");
+  if (parts[0] === "full" && parts[1]) showFull(parts[1]);   // 条目可能在别的 layer tab 里
+  if (parts[0] === "qa" && parts[1]) renderQA(+parts[1]);    // 条目可能在别的问答 tab 里
+  if (window.LEC_READ) LEC_READ.decorate();                  // 上面两步会重渲染，已读 ✓ 要重新打
+  const el = document.getElementById(tok);
+  // 只认条目本身：#track-rag 这类分组锚点走浏览器默认行为，不要抢过来
+  if (!el || !el.classList.contains("row")) return;
+  const html = document.documentElement;
+  const settle = () => {
+    const prev = html.style.scrollBehavior;
+    html.style.scrollBehavior = "auto";        // 直接到位，别从当前位置慢慢滑过去
+    el.scrollIntoView({ block: "center" });
+    requestAnimationFrame(() => { html.style.scrollBehavior = prev; });
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 1800);
+  };
+  settle();
+  // 这段脚本在解析期就执行，首屏的大图/头图还没加载完；等 load 之后上方内容
+  // 被撑高，条目会整体下移，滚动位置却停在旧布局上（看起来比卡片低半截）。
+  // 所以布局稳定后再校准一次；若图片有缓存，load 已触发则立即补一次。
+  if (document.readyState !== "complete") window.addEventListener("load", settle, { once: true });
+  else settle();
+})();
+
+// 点条目时记住「这张卡 → 这个 token」，供没注入 card-nav.js 的问答卡返回首页时兜底
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.row");
+  if (!a || !a.id) return;
+  try {
+    const u = new URL(a.getAttribute("href"), location.href);
+    sessionStorage.setItem("lec-from", JSON.stringify({ url: u.pathname + u.search, token: a.id }));
+  } catch (err) { /* 同上 */ }
+});
+
+const navLinks = [...document.querySelectorAll(".page-nav a")];
+const secs = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+window.addEventListener("scroll", () => {
+  let cur = secs[0];
+  secs.forEach(s => { if (s.getBoundingClientRect().top < 120) cur = s; });
+  navLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href")==="#"+cur.id));
+});
+</script>
+</body>
+</html>
